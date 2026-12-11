@@ -1,0 +1,58 @@
+# FE Maker for macOS: FE Maker.app built from FE Maker's sources on GitLab (tools/make_macos_package.py) and tried
+# without the game (tools/try_macos_package.py: the app's server, the downloads, the whole native build on a ROM of
+# zeros, mGBA), on an Apple Silicon Mac and an Intel one.
+name: Package
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "FE Maker branch or tag on GitLab"
+        required: true
+        default: dev
+      macs:
+        description: "which Macs"
+        type: choice
+        options: [both, arm64, x64]
+        default: both
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {arch: arm64, runner: macos-15}
+          - {arch: x64, runner: macos-15-intel}
+    name: macos-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: FE Maker's sources
+        if: inputs.macs == 'both' || inputs.macs == matrix.arch
+        run: git clone -q --depth 1 -b "${{ inputs.ref }}" https://gitlab.com/cdrom93/fe-maker.git fe-maker
+      - uses: actions/setup-node@v4
+        if: inputs.macs == 'both' || inputs.macs == matrix.arch
+        with:
+          node-version: 22
+      - name: The interface
+        if: inputs.macs == 'both' || inputs.macs == matrix.arch
+        run: cd fe-maker/ui && npm ci --no-audit --no-fund && npm run build
+      - name: The package
+        if: inputs.macs == 'both' || inputs.macs == matrix.arch
+        run: |
+          cd fe-maker
+          python3 tools/make_release.py
+          python3 tools/make_macos_package.py
+      - name: Try it
+        if: inputs.macs == 'both' || inputs.macs == matrix.arch
+        run: |
+          mkdir -p try home
+          ditto -x -k fe-maker/dist/FE-Maker-*-macOS-${{ matrix.arch }}.zip try
+          codesign --verify --deep --verbose=1 "try/FE Maker.app"
+          FE_MAKER_HOME="$PWD/home" python3 fe-maker/tools/try_macos_package.py "try/FE Maker.app"
+      - uses: actions/upload-artifact@v4
+        if: always() && (inputs.macs == 'both' || inputs.macs == matrix.arch)
+        with:
+          name: fe-maker-macos-${{ matrix.arch }}
+          path: fe-maker/dist/FE-Maker-*.zip
+          if-no-files-found: ignore
