@@ -1,0 +1,58 @@
+# FE Maker's macOS Apple Silicon toolchain, built from FE Maker's sources on GitLab (tools/build_toolchain_macos.sh).
+name: Toolchain
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "TOOLCHAIN_VERSION of FE Maker's server/fe_maker/native/__init__.py"
+        required: true
+        default: "1"
+      ref:
+        description: "FE Maker branch or tag on GitLab"
+        required: true
+        default: dev
+      publish:
+        description: "publish the release (else only the artifact)"
+        type: boolean
+        default: false
+
+env:
+  ARM: "14.3.rel1"
+  AGBCC_COMMIT: da598c1d918402c42c0c0d7128ba14567f3175e9
+  ZLIB: "1.3.1"
+  LIBPNG: "1.6.47"
+  MAKE_VERSION: "4.4.1"
+
+jobs:
+  macos-arm64:
+    runs-on: macos-14
+    permissions:
+      contents: write
+    steps:
+      - name: FE Maker's sources
+        run: |
+          git clone -q --depth 1 -b "${{ inputs.ref }}" https://gitlab.com/cdrom93/fe-maker.git fe-maker
+          git -C fe-maker submodule update -q --init --depth 1 decomp
+      - name: Build
+        run: VERSION=${{ inputs.version }} REPO="$PWD/fe-maker" BUILD="$PWD/build" sh fe-maker/tools/build_toolchain_macos.sh
+      - name: Try the programs
+        run: |
+          T="$PWD/build/fe-maker-toolchain-macos-arm64-${{ inputs.version }}"
+          ls -R "$T" | head -50
+          "$T"/bin/make --version | head -1
+          "$T"/bin/arm-none-eabi-as --version | head -1
+          for f in "$T"/tools/*; do [ -x "$f" ] && file "$f"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: toolchain-macos-arm64-${{ inputs.version }}
+          path: build/*.tar.gz
+      - name: Publish
+        if: inputs.publish
+        run: >
+          gh release create "toolchain-macos-arm64-${{ inputs.version }}" build/*.tar.gz build/sources/*
+          --repo "${{ github.repository }}" --prerelease --title "Toolchain macOS arm64 ${{ inputs.version }}"
+          --notes "macOS Apple Silicon toolchain of FE Maker's native build. GPL sources attached:
+          GNU make $MAKE_VERSION, Arm GNU Toolchain $ARM (binutils, cpp), agbcc $AGBCC_COMMIT."
+        env:
+          GH_TOKEN: ${{ github.token }}
