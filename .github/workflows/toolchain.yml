@@ -45,7 +45,9 @@ jobs:
           ls -R "$T" | head -50
           "$T"/bin/make --version | head -1
           "$T"/bin/arm-none-eabi-as --version | head -1
-          for f in "$T"/tools/*; do [ -x "$f" ] && file "$f"; done
+          for f in "$T"/tools/* "$T"/agbcc/bin/*; do if [ -x "$f" ]; then file "$f"; fi; done
+          echo 'int main(void) { return 0; }' > t.c
+          "$T"/agbcc/bin/agbcc t.c -o t.s && "$T"/bin/arm-none-eabi-as t.s -o t.o && echo "agbcc and as compile a file"
       - uses: actions/upload-artifact@v4
         with:
           name: toolchain-macos-arm64-${{ inputs.version }}
