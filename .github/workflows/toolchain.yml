@@ -69,10 +69,14 @@ jobs:
           path: build/*.tar.gz
       - name: Publish
         if: inputs.publish && (inputs.macs == 'both' || inputs.macs == matrix.arch)
-        run: >
-          gh release create "toolchain-macos-${{ matrix.arch }}-${{ inputs.version }}" build/*.tar.gz build/sources/*
-          --repo "${{ github.repository }}" --prerelease --title "Toolchain macOS ${{ matrix.label }} ${{ inputs.version }}"
-          --notes "macOS ${{ matrix.label }} toolchain of FE Maker's native build. GPL sources attached:
-          GNU make $MAKE_VERSION, Arm GNU Toolchain $ARM (binutils, cpp), agbcc $AGBCC_COMMIT."
+        run: |
+          TAG="toolchain-macos-${{ matrix.arch }}-${{ inputs.version }}"
+          if gh release view "$TAG" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            gh release upload "$TAG" build/*.tar.gz build/sources/* --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" build/*.tar.gz build/sources/* --repo "${{ github.repository }}" --prerelease \
+              --title "Toolchain macOS ${{ matrix.label }} ${{ inputs.version }}" \
+              --notes "macOS ${{ matrix.label }} toolchain of FE Maker's native build. GPL sources attached: GNU make $MAKE_VERSION, Arm GNU Toolchain $ARM (binutils, cpp), agbcc $AGBCC_COMMIT."
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
