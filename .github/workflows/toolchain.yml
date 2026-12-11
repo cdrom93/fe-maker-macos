@@ -16,6 +16,9 @@ on:
         description: "publish the release (else only the artifact)"
         type: boolean
         default: false
+      runner:
+        description: "GitHub runner (Apple Silicon: macos-latest, macos-15, macos-14)"
+        default: macos-latest
 
 env:
   ARM: "14.3.rel1"
@@ -26,7 +29,7 @@ env:
 
 jobs:
   macos-arm64:
-    runs-on: macos-latest   # Apple Silicon
+    runs-on: ${{ inputs.runner }}   # Apple Silicon
     permissions:
       contents: write
     steps:
