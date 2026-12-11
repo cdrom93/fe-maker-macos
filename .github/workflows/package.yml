@@ -15,6 +15,10 @@ on:
         type: choice
         options: [both, arm64, x64]
         default: both
+      publish:
+        description: "publish the app in a release v<version> (FE Maker's release links to it), after a v* tag"
+        type: boolean
+        default: false
 
 jobs:
   package:
@@ -26,6 +30,8 @@ jobs:
           - {arch: x64, runner: macos-15-intel}
     name: macos-${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
     steps:
       - name: FE Maker's sources
         if: inputs.macs == 'both' || inputs.macs == matrix.arch
@@ -56,3 +62,17 @@ jobs:
           name: fe-maker-macos-${{ matrix.arch }}
           path: fe-maker/dist/FE-Maker-*.zip
           if-no-files-found: ignore
+      - name: Publish
+        if: inputs.publish && (inputs.macs == 'both' || inputs.macs == matrix.arch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' fe-maker/server/fe_maker/__init__.py)
+          FILE=$(ls fe-maker/dist/FE-Maker-*-macOS-${{ matrix.arch }}.zip)
+          R="--repo ${{ github.repository }}"
+          # the two Macs publish at once: whichever comes second adds its file
+          gh release view "v$VERSION" $R > /dev/null 2>&1 ||
+            gh release create "v$VERSION" $R --title "FE Maker $VERSION for macOS" \
+              --notes "FE Maker $VERSION for macOS (Apple Silicon: macOS 11+, Intel: macOS 12+). FE Maker's releases: https://gitlab.com/cdrom93/fe-maker/-/releases" ||
+            sleep 10
+          gh release upload "v$VERSION" "$FILE" --clobber $R
